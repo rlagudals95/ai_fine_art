@@ -46,28 +46,31 @@
 - **저장공간**: 10GB 이상 (모델 + 데이터)
 - **GPU**: Apple Silicon (M1/M2/M3/M4) 또는 CUDA GPU
 
-### ⚡ **1분 설치**
+### ⚡ **초간단 시작 (완전 자동화)**
 
 ```bash
-# 1. 저장소 클론
+# 1. 클론 & 이동
 git clone https://github.com/your-username/ai_artist.git
 cd ai_artist
 
-# 2. Python 가상환경 생성 (Python 3.10+ 필요)
-python3 -m venv venv_312
-source venv_312/bin/activate  # Windows: venv_312\Scripts\activate
-
-# 3. 의존성 설치
-pip install -r requirements.txt
-
-# 4. AI 모델 다운로드 (6.9GB, 5-10분 소요)
-python scripts/download_models.py
-
-# 5. 웹 GUI 실행
-python run_web_gui.py
+# 2. 바로 실행! (모든 것이 자동으로 처리됩니다)
+python3 run_web_gui.py
 ```
 
-### 🌐 **웹 인터페이스 접속**
+**첫 실행시 자동으로:**
+- ✅ Python 3.10+ 환경 자동 찾기/생성
+- ✅ 가상환경 자동 생성/활성화
+- ✅ 의존성 패키지 자동 설치
+- ✅ AI 모델 자동 다운로드 (6.9GB)
+- ✅ 웹 GUI 자동 실행
+
+### 🚀 **언제든지 어디서든**
+```bash
+# 새로운 터미널에서도 바로 실행!
+python3 run_web_gui.py
+```
+
+### 🌐 **접속**
 브라우저에서 **http://localhost:8080** 자동 열림
 
 ## 📖 사용법
@@ -138,17 +141,17 @@ ai_artist/
 
 ```bash
 # 스타일 목록 확인
-python ai_artist_cli.py --list-styles
+python3 ai_artist_cli.py --list-styles
 
 # 이미지 변환
-python ai_artist_cli.py \
+python3 ai_artist_cli.py \
   --input my_photo.jpg \
   --output result.png \
   --style van_gogh \
   --prompt "beautiful artwork"
 
 # 고급 설정
-python ai_artist_cli.py \
+python3 ai_artist_cli.py \
   --input portrait.jpg \
   --style picasso \
   --steps 30 \
