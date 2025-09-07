@@ -1,0 +1,550 @@
+{% extends "base.html" %}
+
+{% block title %}AI Artist - 스타일 학습{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- 왼쪽 패널: 학습 데이터 업로드 -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0">
+                    <i class="fas fa-graduation-cap me-2"></i>작가 스타일 학습
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- 스타일 이름 입력 -->
+                <div class="mb-4">
+                    <label for="style-name" class="form-label">
+                        <i class="fas fa-tag me-1"></i>스타일 이름
+                    </label>
+                    <input type="text" class="form-control" id="style-name" 
+                           placeholder="예: van_gogh, picasso, monet" 
+                           value="my_custom_style">
+                    <small class="text-muted">영문, 숫자, 언더스코어만 사용 가능</small>
+                </div>
+                
+                <!-- 이미지 업로드 영역 -->
+                <div class="upload-area mb-4" id="training-upload-area">
+                    <i class="fas fa-images fa-3x text-muted mb-3"></i>
+                    <h5>작가의 작품 이미지들을 선택하세요</h5>
+                    <p class="text-muted">50-200장 권장 (JPG, PNG 지원)</p>
+                    <input type="file" id="training-images-input" accept="image/*" multiple style="display: none;">
+                    <button class="btn btn-outline-primary mt-2" onclick="document.getElementById('training-images-input').click()">
+                        <i class="fas fa-folder-open me-2"></i>파일 선택
+                    </button>
+                </div>
+                
+                <!-- 업로드된 이미지 목록 -->
+                <div id="uploaded-images-list" style="display: none;">
+                    <h6><i class="fas fa-check-circle text-success me-2"></i>업로드된 이미지</h6>
+                    <div class="row" id="image-thumbnails"></div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            총 <span id="image-count">0</span>장 업로드됨
+                        </small>
+                    </div>
+                </div>
+                
+                <!-- 학습 설정 -->
+                <div class="accordion mb-4" id="training-settings">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button" type="button" 
+                                    data-bs-toggle="collapse" data-bs-target="#training-collapse">
+                                <i class="fas fa-sliders-h me-2"></i>학습 설정
+                            </button>
+                        </h2>
+                        <div id="training-collapse" class="accordion-collapse collapse show">
+                            <div class="accordion-body">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label for="training-steps" class="form-label">
+                                            학습 스텝: <span id="steps-display">500</span>
+                                        </label>
+                                        <input type="range" class="form-range" id="training-steps" 
+                                               min="100" max="2000" step="100" value="500">
+                                        <small class="text-muted">많을수록 정확하지만 시간 증가</small>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label for="learning-rate" class="form-label">
+                                            학습률: <span id="lr-display">1e-4</span>
+                                        </label>
+                                        <select class="form-select" id="learning-rate">
+                                            <option value="5e-5">5e-5 (안전함)</option>
+                                            <option value="1e-4" selected>1e-4 (권장)</option>
+                                            <option value="2e-4">2e-4 (빠름)</option>
+                                            <option value="5e-4">5e-4 (위험)</option>
+                                        </select>
+                                        <small class="text-muted">높을수록 빠르지만 불안정</small>
+                                    </div>
+                                </div>
+                                
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>학습 팁:</strong>
+                                    <ul class="mb-0 mt-2">
+                                        <li>비슷한 스타일의 이미지를 50-200장 준비하세요</li>
+                                        <li>고해상도 이미지일수록 좋은 결과를 얻을 수 있습니다</li>
+                                        <li>학습에는 시간이 걸릴 수 있습니다 (10-60분)</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 학습 시작 버튼 -->
+                <button class="btn btn-warning btn-lg w-100" id="start-training-btn" disabled>
+                    <i class="fas fa-play me-2"></i>학습 시작
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 오른쪽 패널: 학습 진행률 및 결과 -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-chart-line me-2"></i>학습 진행률
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- 학습 진행률 -->
+                <div id="training-progress-container" style="display: none;">
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="progress-text">학습 준비 중...</span>
+                            <span class="progress-percent">0%</span>
+                        </div>
+                        <div class="progress">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                 role="progressbar" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="row text-center">
+                        <div class="col-4">
+                            <div class="border rounded p-2">
+                                <div class="h5 mb-0" id="current-step">0</div>
+                                <small class="text-muted">현재 스텝</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded p-2">
+                                <div class="h5 mb-0" id="total-steps">500</div>
+                                <small class="text-muted">총 스텝</small>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded p-2">
+                                <div class="h5 mb-0" id="estimated-time">-</div>
+                                <small class="text-muted">예상 시간</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 학습 완료 결과 -->
+                <div id="training-result-container" style="display: none;">
+                    <div class="alert alert-success">
+                        <i class="fas fa-check-circle me-2"></i>
+                        <strong>학습 완료!</strong>
+                        <p class="mb-0 mt-2">
+                            새로운 스타일 "<span id="completed-style-name"></span>"이 생성되었습니다.
+                            이제 스타일 변환 페이지에서 사용할 수 있습니다.
+                        </p>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <a href="/" class="btn btn-primary">
+                            <i class="fas fa-magic me-2"></i>스타일 변환하러 가기
+                        </a>
+                        <button class="btn btn-outline-secondary" id="new-training-btn">
+                            <i class="fas fa-plus me-2"></i>새로운 스타일 학습
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 대기 상태 -->
+                <div id="training-waiting-state" class="text-center py-5">
+                    <i class="fas fa-graduation-cap fa-4x text-muted mb-3"></i>
+                    <h5 class="text-muted">학습 진행률이 여기에 표시됩니다</h5>
+                    <p class="text-muted">
+                        작가의 작품 이미지들을 업로드하고 학습을 시작하세요.<br>
+                        AI가 해당 작가의 스타일을 학습합니다.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 학습된 스타일 목록 -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-palette me-2"></i>학습된 스타일 목록
+                </h5>
+            </div>
+            <div class="card-body">
+                <div id="trained-styles-list">
+                    <div class="text-center py-3">
+                        <i class="fas fa-spinner fa-spin me-2"></i>로딩 중...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 주의사항 -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="alert alert-warning">
+            <h6><i class="fas fa-exclamation-triangle me-2"></i>주의사항</h6>
+            <ul class="mb-0">
+                <li><strong>저작권:</strong> 학습에 사용하는 이미지의 저작권을 확인하세요</li>
+                <li><strong>개인 사용:</strong> 학습된 모델은 개인적 용도로만 사용하세요</li>
+                <li><strong>품질:</strong> 고품질의 일관된 스타일 이미지를 사용할수록 좋은 결과를 얻을 수 있습니다</li>
+                <li><strong>시간:</strong> 학습에는 상당한 시간이 소요될 수 있습니다</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let uploadedFiles = [];
+    let currentTrainingTask = null;
+    let trainingStartTime = null;
+    
+    // DOM 요소들
+    const styleNameInput = document.getElementById('style-name');
+    const trainingUploadArea = document.getElementById('training-upload-area');
+    const trainingImagesInput = document.getElementById('training-images-input');
+    const uploadedImagesList = document.getElementById('uploaded-images-list');
+    const imageThumbnails = document.getElementById('image-thumbnails');
+    const imageCount = document.getElementById('image-count');
+    const startTrainingBtn = document.getElementById('start-training-btn');
+    const trainingProgressContainer = document.getElementById('training-progress-container');
+    const trainingResultContainer = document.getElementById('training-result-container');
+    const trainingWaitingState = document.getElementById('training-waiting-state');
+    const newTrainingBtn = document.getElementById('new-training-btn');
+    
+    // 슬라이더 값 업데이트
+    const trainingSteps = document.getElementById('training-steps');
+    const stepsDisplay = document.getElementById('steps-display');
+    const learningRate = document.getElementById('learning-rate');
+    const lrDisplay = document.getElementById('lr-display');
+    
+    trainingSteps.addEventListener('input', () => {
+        stepsDisplay.textContent = trainingSteps.value;
+        document.getElementById('total-steps').textContent = trainingSteps.value;
+    });
+    
+    learningRate.addEventListener('change', () => {
+        lrDisplay.textContent = learningRate.value;
+    });
+    
+    // 페이지 로드시 학습된 스타일 목록 로드
+    document.addEventListener('DOMContentLoaded', function() {
+        loadTrainedStyles();
+    });
+    
+    // 드래그 앤 드롭 이벤트
+    trainingUploadArea.addEventListener('dragover', handleTrainingDragOver);
+    trainingUploadArea.addEventListener('dragleave', handleTrainingDragLeave);
+    trainingUploadArea.addEventListener('drop', handleTrainingDrop);
+    trainingUploadArea.addEventListener('click', () => trainingImagesInput.click());
+    
+    function handleTrainingDragOver(e) {
+        e.preventDefault();
+        trainingUploadArea.classList.add('dragover');
+    }
+    
+    function handleTrainingDragLeave(e) {
+        e.preventDefault();
+        trainingUploadArea.classList.remove('dragover');
+    }
+    
+    function handleTrainingDrop(e) {
+        e.preventDefault();
+        trainingUploadArea.classList.remove('dragover');
+        const files = Array.from(e.dataTransfer.files);
+        uploadTrainingImages(files);
+    }
+    
+    // 파일 선택 이벤트
+    trainingImagesInput.addEventListener('change', function(e) {
+        const files = Array.from(e.target.files);
+        uploadTrainingImages(files);
+    });
+    
+    function uploadTrainingImages(files) {
+        const imageFiles = files.filter(file => file.type.startsWith('image/'));
+        
+        if (imageFiles.length === 0) {
+            showToast('이미지 파일을 선택해주세요.', 'warning');
+            return;
+        }
+        
+        if (imageFiles.length < 10) {
+            showToast('최소 10장 이상의 이미지가 필요합니다.', 'warning');
+            return;
+        }
+        
+        const styleName = styleNameInput.value.trim();
+        if (!styleName) {
+            showToast('스타일 이름을 입력해주세요.', 'warning');
+            return;
+        }
+        
+        if (!/^[a-zA-Z0-9_]+$/.test(styleName)) {
+            showToast('스타일 이름은 영문, 숫자, 언더스코어만 사용 가능합니다.', 'warning');
+            return;
+        }
+        
+        const formData = new FormData();
+        imageFiles.forEach(file => {
+            formData.append('images', file);
+        });
+        formData.append('style_name', styleName);
+        
+        // 업로드 중 표시
+        trainingUploadArea.innerHTML = `
+            <div class="loading-spinner"></div>
+            <h5 class="mt-3">이미지 업로드 중...</h5>
+            <p class="text-muted">${imageFiles.length}장 처리 중</p>
+        `;
+        
+        fetch('/api/upload_training_images', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                uploadedFiles = data.files;
+                displayUploadedImages(imageFiles);
+                showToast(`${data.uploaded_count}장의 이미지가 업로드되었습니다.`, 'success');
+                checkCanStartTraining();
+            } else {
+                throw new Error(data.error);
+            }
+        })
+        .catch(error => {
+            console.error('업로드 실패:', error);
+            showToast('이미지 업로드에 실패했습니다.', 'error');
+            resetTrainingUploadArea();
+        });
+    }
+    
+    function displayUploadedImages(files) {
+        trainingUploadArea.style.display = 'none';
+        uploadedImagesList.style.display = 'block';
+        
+        imageThumbnails.innerHTML = '';
+        imageCount.textContent = files.length;
+        
+        files.slice(0, 12).forEach((file, index) => {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const col = document.createElement('div');
+                col.className = 'col-2 mb-2';
+                col.innerHTML = `
+                    <img src="${e.target.result}" class="img-fluid rounded" 
+                         style="height: 60px; object-fit: cover; width: 100%;" 
+                         title="${file.name}">
+                `;
+                imageThumbnails.appendChild(col);
+            };
+            reader.readAsDataURL(file);
+        });
+        
+        if (files.length > 12) {
+            const col = document.createElement('div');
+            col.className = 'col-2 mb-2 d-flex align-items-center justify-content-center';
+            col.innerHTML = `
+                <div class="text-center text-muted">
+                    <i class="fas fa-plus-circle fa-2x"></i>
+                    <div><small>+${files.length - 12}장</small></div>
+                </div>
+            `;
+            imageThumbnails.appendChild(col);
+        }
+    }
+    
+    function resetTrainingUploadArea() {
+        trainingUploadArea.innerHTML = `
+            <i class="fas fa-images fa-3x text-muted mb-3"></i>
+            <h5>작가의 작품 이미지들을 선택하세요</h5>
+            <p class="text-muted">50-200장 권장 (JPG, PNG 지원)</p>
+            <button class="btn btn-outline-primary mt-2" onclick="document.getElementById('training-images-input').click()">
+                <i class="fas fa-folder-open me-2"></i>파일 선택
+            </button>
+        `;
+        trainingUploadArea.style.display = 'block';
+        uploadedImagesList.style.display = 'none';
+        uploadedFiles = [];
+        checkCanStartTraining();
+    }
+    
+    function checkCanStartTraining() {
+        const styleName = styleNameInput.value.trim();
+        startTrainingBtn.disabled = !(uploadedFiles.length > 0 && styleName && /^[a-zA-Z0-9_]+$/.test(styleName));
+    }
+    
+    // 스타일 이름 입력 이벤트
+    styleNameInput.addEventListener('input', checkCanStartTraining);
+    
+    // 학습 시작
+    startTrainingBtn.addEventListener('click', startTraining);
+    
+    function startTraining() {
+        const styleName = styleNameInput.value.trim();
+        const steps = parseInt(trainingSteps.value);
+        const lr = parseFloat(learningRate.value);
+        
+        if (!styleName || uploadedFiles.length === 0) {
+            showToast('스타일 이름과 이미지를 모두 준비해주세요.', 'warning');
+            return;
+        }
+        
+        // UI 상태 변경
+        startTrainingBtn.disabled = true;
+        startTrainingBtn.innerHTML = '<div class="loading-spinner"></div> 학습 시작 중...';
+        
+        trainingWaitingState.style.display = 'none';
+        trainingResultContainer.style.display = 'none';
+        trainingProgressContainer.style.display = 'block';
+        
+        trainingStartTime = Date.now();
+        
+        // 소켓으로 학습 시작
+        socket.emit('start_training', {
+            style_name: styleName,
+            steps: steps,
+            learning_rate: lr
+        });
+    }
+    
+    // 소켓 이벤트 리스너
+    socket.on('training_started', function(data) {
+        currentTrainingTask = data.task_id;
+        updateProgress('training-progress-container', 0, '학습 시작...');
+        document.getElementById('current-step').textContent = '0';
+    });
+    
+    socket.on('training_progress', function(data) {
+        if (data.task_id === currentTrainingTask) {
+            const progress = data.progress;
+            const currentStep = Math.round(progress * parseInt(trainingSteps.value));
+            
+            updateProgress('training-progress-container', progress, `학습 중... (${currentStep}/${trainingSteps.value})`);
+            document.querySelector('#training-progress-container .progress-percent').textContent = 
+                Math.round(progress * 100) + '%';
+            document.getElementById('current-step').textContent = currentStep;
+            
+            // 예상 시간 계산
+            if (progress > 0.05 && trainingStartTime) {
+                const elapsed = Date.now() - trainingStartTime;
+                const estimated = (elapsed / progress) * (1 - progress);
+                const minutes = Math.round(estimated / 60000);
+                document.getElementById('estimated-time').textContent = minutes + '분';
+            }
+        }
+    });
+    
+    socket.on('training_complete', function(data) {
+        if (data.task_id === currentTrainingTask) {
+            trainingProgressContainer.style.display = 'none';
+            
+            if (data.success) {
+                document.getElementById('completed-style-name').textContent = data.style_name;
+                trainingResultContainer.style.display = 'block';
+                showToast('스타일 학습 완료!', 'success');
+                loadTrainedStyles(); // 목록 새로고침
+            } else {
+                trainingWaitingState.style.display = 'block';
+                showToast('학습 실패: ' + data.error, 'error');
+            }
+            
+            // 버튼 상태 복원
+            startTrainingBtn.disabled = false;
+            startTrainingBtn.innerHTML = '<i class="fas fa-play me-2"></i>학습 시작';
+            currentTrainingTask = null;
+        }
+    });
+    
+    // 새로운 학습 버튼
+    newTrainingBtn.addEventListener('click', function() {
+        trainingResultContainer.style.display = 'none';
+        trainingWaitingState.style.display = 'block';
+        resetTrainingUploadArea();
+        styleNameInput.value = 'my_custom_style';
+        trainingSteps.value = 500;
+        stepsDisplay.textContent = '500';
+        learningRate.value = '1e-4';
+        lrDisplay.textContent = '1e-4';
+    });
+    
+    // 학습된 스타일 목록 로드
+    function loadTrainedStyles() {
+        fetch('/api/styles')
+            .then(response => response.json())
+            .then(data => {
+                const container = document.getElementById('trained-styles-list');
+                
+                // 기본 스타일 제외하고 커스텀 스타일만 표시
+                const customStyles = data.styles.filter(style => 
+                    !['oil_painting', 'watercolor', 'sketch', 'default', 'edges', 'resize'].includes(style)
+                );
+                
+                if (customStyles.length === 0) {
+                    container.innerHTML = `
+                        <div class="text-center py-3 text-muted">
+                            <i class="fas fa-palette fa-2x mb-2"></i>
+                            <p>아직 학습된 커스텀 스타일이 없습니다.</p>
+                            <small>위에서 새로운 스타일을 학습해보세요!</small>
+                        </div>
+                    `;
+                } else {
+                    container.innerHTML = `
+                        <div class="row">
+                            ${customStyles.map(style => `
+                                <div class="col-md-4 mb-3">
+                                    <div class="card">
+                                        <div class="card-body text-center">
+                                            <i class="fas fa-palette fa-2x text-primary mb-2"></i>
+                                            <h6 class="card-title">${style.replace('_', ' ').toUpperCase()}</h6>
+                                            <small class="text-muted">커스텀 스타일</small>
+                                            <div class="mt-2">
+                                                <a href="/" class="btn btn-sm btn-primary">
+                                                    <i class="fas fa-magic me-1"></i>사용하기
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+            })
+            .catch(error => {
+                console.error('스타일 목록 로드 실패:', error);
+                document.getElementById('trained-styles-list').innerHTML = `
+                    <div class="text-center py-3 text-danger">
+                        <i class="fas fa-exclamation-circle me-2"></i>
+                        스타일 목록을 불러올 수 없습니다.
+                    </div>
+                `;
+            });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,187 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-artist"
+version = "1.0.0"
+description = "AI-powered artistic style transfer tool optimized for Apple Silicon"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [
+    {name = "AI Artist Team", email = "contact@ai-artist.com"}
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+requires-python = ">=3.9"
+dependencies = [
+    # "mlx>=0.0.6",  # Python 3.10+ 필요
+    # "mlx-stable-diffusion>=0.1.0",
+    "fastapi>=0.68.0",
+    "uvicorn[standard]>=0.15.0",
+    "pillow>=8.3.0",
+    "opencv-python>=4.5.0",
+    "numpy>=1.21.0",
+    "torch>=2.0.0",
+    "torchvision>=0.15.0",
+    "transformers>=4.21.0",
+    "diffusers>=0.20.0",
+    "accelerate>=0.20.0",
+    "datasets>=2.0.0",
+    "pandas>=1.5.0",
+    "tqdm>=4.64.0",
+    "requests>=2.28.0",
+    "aiofiles>=0.8.0",
+    "python-multipart>=0.0.5",
+    "pydantic>=1.10.0",
+    "python-dotenv>=0.19.0",
+    "loguru>=0.6.0",
+    "safetensors>=0.3.0",
+    "huggingface-hub>=0.15.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=22.0.0",
+    "isort>=5.10.0",
+    "mypy>=0.991",
+    "flake8>=5.0.0",
+    "pre-commit>=2.20.0",
+]
+gui = [
+    "electron>=1.0.0",
+]
+test = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "pytest-asyncio>=0.21.0",
+    "httpx>=0.24.0",
+]
+
+[project.scripts]
+ai-artist = "ai_artist.main:main"
+ai-artist-train = "ai_artist.training.cli:main"
+ai-artist-api = "ai_artist.api.main:main"
+
+[project.urls]
+Homepage = "https://github.com/yourusername/ai-artist"
+Documentation = "https://github.com/yourusername/ai-artist/docs"
+Repository = "https://github.com/yourusername/ai-artist.git"
+"Bug Tracker" = "https://github.com/yourusername/ai-artist/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ai_artist = ["assets/*", "templates/*", "static/*"]
+
+# Black configuration
+[tool.black]
+line-length = 88
+target-version = ['py310']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+)/
+'''
+
+# isort configuration
+[tool.isort]
+profile = "black"
+multi_line_output = 3
+line_length = 88
+known_first_party = ["ai_artist"]
+known_third_party = ["mlx", "torch", "fastapi", "PIL", "cv2", "numpy"]
+
+# mypy configuration
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+warn_unreachable = true
+strict_equality = true
+
+[[tool.mypy.overrides]]
+module = [
+    "mlx.*",
+    "cv2.*",
+    "PIL.*",
+    "torch.*",
+    "torchvision.*",
+    "transformers.*",
+    "diffusers.*",
+]
+ignore_missing_imports = true
+
+# pytest configuration
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--verbose",
+    "--cov=src/ai_artist",
+    "--cov-report=html",
+    "--cov-report=term-missing",
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+    "gpu: marks tests that require GPU",
+]
+
+# Coverage configuration
+[tool.coverage.run]
+source = ["src/ai_artist"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/__pycache__/*",
+    "*/venv/*",
+    "*/env/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:",
+    "if __name__ == .__main__.:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]

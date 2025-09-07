@@ -1,0 +1,479 @@
+{% extends "base.html" %}
+
+{% block title %}AI Artist - 스타일 변환{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- 왼쪽 패널: 이미지 업로드 및 설정 -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-upload me-2"></i>이미지 업로드 및 설정
+                </h5>
+                <div class="status-badge" id="mode-badge">
+                    <i class="fas fa-circle-notch fa-spin"></i> 로딩 중...
+                </div>
+            </div>
+            <div class="card-body">
+                <!-- 이미지 업로드 영역 -->
+                <div class="upload-area mb-4" id="upload-area">
+                    <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
+                    <h5>사진을 여기에 드래그하거나 클릭하여 선택</h5>
+                    <p class="text-muted">JPG, PNG 파일 지원 (최대 50MB)</p>
+                    <input type="file" id="image-input" accept="image/*" style="display: none;">
+                </div>
+                
+                <!-- 업로드된 이미지 미리보기 -->
+                <div id="image-preview" class="mb-4" style="display: none;">
+                    <img id="preview-img" class="result-image" alt="업로드된 이미지">
+                    <div class="mt-2">
+                        <small class="text-muted" id="image-info"></small>
+                    </div>
+                </div>
+                
+                <!-- 스타일 선택 -->
+                <div class="mb-3">
+                    <label for="style-select" class="form-label">
+                        <i class="fas fa-palette me-1"></i>스타일 선택
+                    </label>
+                    <select class="form-select" id="style-select">
+                        <option value="">스타일을 선택하세요...</option>
+                    </select>
+                </div>
+                
+                <!-- 프롬프트 입력 -->
+                <div class="mb-3">
+                    <label for="prompt-input" class="form-label">
+                        <i class="fas fa-comment me-1"></i>추가 프롬프트 (선택사항)
+                    </label>
+                    <input type="text" class="form-control" id="prompt-input" 
+                           placeholder="예: beautiful landscape, portrait, etc." 
+                           value="beautiful artwork">
+                </div>
+                
+                <!-- 고급 설정 -->
+                <div class="accordion mb-3" id="advanced-settings">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" 
+                                    data-bs-toggle="collapse" data-bs-target="#advanced-collapse">
+                                <i class="fas fa-cog me-2"></i>고급 설정
+                            </button>
+                        </h2>
+                        <div id="advanced-collapse" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label for="steps-range" class="form-label">
+                                            추론 스텝: <span id="steps-value">20</span>
+                                        </label>
+                                        <input type="range" class="form-range" id="steps-range" 
+                                               min="10" max="50" value="20">
+                                        <small class="text-muted">높을수록 품질 향상, 시간 증가</small>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label for="guidance-range" class="form-label">
+                                            가이던스: <span id="guidance-value">7.0</span>
+                                        </label>
+                                        <input type="range" class="form-range" id="guidance-range" 
+                                               min="1" max="20" step="0.5" value="7.0">
+                                        <small class="text-muted">프롬프트 준수도</small>
+                                    </div>
+                                    <div class="col-12 mb-3">
+                                        <label for="controlnet-range" class="form-label">
+                                            구조 보존 강도: <span id="controlnet-value">1.0</span>
+                                        </label>
+                                        <input type="range" class="form-range" id="controlnet-range" 
+                                               min="0.1" max="2.0" step="0.1" value="1.0">
+                                        <small class="text-muted">원본 구조 유지 정도</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 변환 버튼 -->
+                <button class="btn btn-primary btn-lg w-100" id="generate-btn" disabled>
+                    <i class="fas fa-magic me-2"></i>스타일 변환 시작
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 오른쪽 패널: 결과 및 진행률 -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-image me-2"></i>변환 결과
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- 진행률 표시 -->
+                <div id="progress-container" style="display: none;">
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="progress-text">준비 중...</span>
+                            <span class="progress-percent">0%</span>
+                        </div>
+                        <div class="progress">
+                            <div class="progress-bar" role="progressbar" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 결과 이미지 -->
+                <div id="result-container" style="display: none;">
+                    <img id="result-img" class="result-image mb-3" alt="변환 결과">
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-outline-primary" id="download-btn">
+                            <i class="fas fa-download me-2"></i>결과 다운로드
+                        </button>
+                        <button class="btn btn-outline-secondary" id="new-conversion-btn">
+                            <i class="fas fa-plus me-2"></i>새로운 변환
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 대기 상태 -->
+                <div id="waiting-state" class="text-center py-5">
+                    <i class="fas fa-image fa-4x text-muted mb-3"></i>
+                    <h5 class="text-muted">변환 결과가 여기에 표시됩니다</h5>
+                    <p class="text-muted">이미지를 업로드하고 스타일을 선택한 후 변환을 시작하세요.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 사용법 안내 -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-question-circle me-2"></i>사용법 안내
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 text-center mb-3">
+                        <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" 
+                             style="width: 50px; height: 50px;">
+                            <span class="fw-bold">1</span>
+                        </div>
+                        <h6 class="mt-2">이미지 업로드</h6>
+                        <small class="text-muted">변환할 사진을 선택하세요</small>
+                    </div>
+                    <div class="col-md-3 text-center mb-3">
+                        <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" 
+                             style="width: 50px; height: 50px;">
+                            <span class="fw-bold">2</span>
+                        </div>
+                        <h6 class="mt-2">스타일 선택</h6>
+                        <small class="text-muted">원하는 예술 스타일을 고르세요</small>
+                    </div>
+                    <div class="col-md-3 text-center mb-3">
+                        <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" 
+                             style="width: 50px; height: 50px;">
+                            <span class="fw-bold">3</span>
+                        </div>
+                        <h6 class="mt-2">설정 조정</h6>
+                        <small class="text-muted">필요시 고급 설정을 조정하세요</small>
+                    </div>
+                    <div class="col-md-3 text-center mb-3">
+                        <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" 
+                             style="width: 50px; height: 50px;">
+                            <span class="fw-bold">4</span>
+                        </div>
+                        <h6 class="mt-2">변환 시작</h6>
+                        <small class="text-muted">AI가 예술 작품을 만들어드립니다</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let uploadedFilename = null;
+    let currentTaskId = null;
+    
+    // DOM 요소들
+    const uploadArea = document.getElementById('upload-area');
+    const imageInput = document.getElementById('image-input');
+    const imagePreview = document.getElementById('image-preview');
+    const previewImg = document.getElementById('preview-img');
+    const imageInfo = document.getElementById('image-info');
+    const styleSelect = document.getElementById('style-select');
+    const generateBtn = document.getElementById('generate-btn');
+    const progressContainer = document.getElementById('progress-container');
+    const resultContainer = document.getElementById('result-container');
+    const waitingState = document.getElementById('waiting-state');
+    const resultImg = document.getElementById('result-img');
+    const downloadBtn = document.getElementById('download-btn');
+    const newConversionBtn = document.getElementById('new-conversion-btn');
+    const modeBadge = document.getElementById('mode-badge');
+    
+    // 슬라이더 값 업데이트
+    const stepsRange = document.getElementById('steps-range');
+    const stepsValue = document.getElementById('steps-value');
+    const guidanceRange = document.getElementById('guidance-range');
+    const guidanceValue = document.getElementById('guidance-value');
+    const controlnetRange = document.getElementById('controlnet-range');
+    const controlnetValue = document.getElementById('controlnet-value');
+    
+    stepsRange.addEventListener('input', () => {
+        stepsValue.textContent = stepsRange.value;
+    });
+    
+    guidanceRange.addEventListener('input', () => {
+        guidanceValue.textContent = guidanceRange.value;
+    });
+    
+    controlnetRange.addEventListener('input', () => {
+        controlnetValue.textContent = controlnetRange.value;
+    });
+    
+    // 페이지 로드시 스타일 목록 가져오기
+    document.addEventListener('DOMContentLoaded', function() {
+        loadStyles();
+    });
+    
+    // 스타일 목록 로드
+    function loadStyles() {
+        fetch('/api/styles')
+            .then(response => response.json())
+            .then(data => {
+                styleSelect.innerHTML = '<option value="">스타일을 선택하세요...</option>';
+                
+                data.styles.forEach(style => {
+                    const option = document.createElement('option');
+                    option.value = style;
+                    option.textContent = style.replace('_', ' ').toUpperCase();
+                    styleSelect.appendChild(option);
+                });
+                
+                // 모드 표시
+                if (data.demo_mode) {
+                    modeBadge.innerHTML = '<i class="fas fa-flask me-1"></i>데모 모드';
+                    modeBadge.className = 'status-badge status-demo';
+                } else {
+                    modeBadge.innerHTML = '<i class="fas fa-robot me-1"></i>AI 모드';
+                    modeBadge.className = 'status-badge status-ai';
+                }
+            })
+            .catch(error => {
+                console.error('스타일 로드 실패:', error);
+                showToast('스타일 목록을 불러올 수 없습니다.', 'error');
+            });
+    }
+    
+    // 파일 업로드 이벤트
+    uploadArea.addEventListener('click', () => imageInput.click());
+    uploadArea.addEventListener('dragover', handleDragOver);
+    uploadArea.addEventListener('dragleave', handleDragLeave);
+    uploadArea.addEventListener('drop', handleDrop);
+    imageInput.addEventListener('change', handleFileSelect);
+    
+    function handleDragOver(e) {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+    }
+    
+    function handleDragLeave(e) {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+    }
+    
+    function handleDrop(e) {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            uploadFile(files[0]);
+        }
+    }
+    
+    function handleFileSelect(e) {
+        const file = e.target.files[0];
+        if (file) {
+            uploadFile(file);
+        }
+    }
+    
+    function uploadFile(file) {
+        if (!file.type.startsWith('image/')) {
+            showToast('이미지 파일만 업로드할 수 있습니다.', 'error');
+            return;
+        }
+        
+        if (file.size > 50 * 1024 * 1024) {
+            showToast('파일 크기는 50MB를 초과할 수 없습니다.', 'error');
+            return;
+        }
+        
+        const formData = new FormData();
+        formData.append('image', file);
+        
+        // 업로드 중 표시
+        uploadArea.innerHTML = `
+            <div class="loading-spinner"></div>
+            <h5 class="mt-3">업로드 중...</h5>
+        `;
+        
+        fetch('/api/upload_image', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                uploadedFilename = data.filename;
+                
+                // 미리보기 표시
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    previewImg.src = e.target.result;
+                    imageInfo.textContent = `크기: ${data.size[0]}x${data.size[1]}, 파일 크기: ${formatFileSize(file.size)}`;
+                    
+                    uploadArea.style.display = 'none';
+                    imagePreview.style.display = 'block';
+                    
+                    checkCanGenerate();
+                };
+                reader.readAsDataURL(file);
+                
+                showToast('이미지 업로드 완료!', 'success');
+            } else {
+                throw new Error(data.error);
+            }
+        })
+        .catch(error => {
+            console.error('업로드 실패:', error);
+            showToast('이미지 업로드에 실패했습니다.', 'error');
+            resetUploadArea();
+        });
+    }
+    
+    function resetUploadArea() {
+        uploadArea.innerHTML = `
+            <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
+            <h5>사진을 여기에 드래그하거나 클릭하여 선택</h5>
+            <p class="text-muted">JPG, PNG 파일 지원 (최대 50MB)</p>
+        `;
+        uploadArea.style.display = 'block';
+        imagePreview.style.display = 'none';
+        uploadedFilename = null;
+        checkCanGenerate();
+    }
+    
+    // 스타일 선택 이벤트
+    styleSelect.addEventListener('change', checkCanGenerate);
+    
+    function checkCanGenerate() {
+        generateBtn.disabled = !(uploadedFilename && styleSelect.value);
+    }
+    
+    // 변환 시작
+    generateBtn.addEventListener('click', startGeneration);
+    
+    function startGeneration() {
+        if (!uploadedFilename || !styleSelect.value) {
+            showToast('이미지와 스타일을 모두 선택해주세요.', 'warning');
+            return;
+        }
+        
+        const data = {
+            filename: uploadedFilename,
+            style: styleSelect.value,
+            prompt: document.getElementById('prompt-input').value,
+            steps: parseInt(stepsRange.value),
+            guidance_scale: parseFloat(guidanceRange.value),
+            controlnet_strength: parseFloat(controlnetRange.value)
+        };
+        
+        // UI 상태 변경
+        generateBtn.disabled = true;
+        generateBtn.innerHTML = '<div class="loading-spinner"></div> 변환 중...';
+        
+        waitingState.style.display = 'none';
+        resultContainer.style.display = 'none';
+        progressContainer.style.display = 'block';
+        
+        // 소켓으로 변환 시작
+        socket.emit('start_generation', data);
+    }
+    
+    // 소켓 이벤트 리스너
+    socket.on('generation_started', function(data) {
+        currentTaskId = data.task_id;
+        updateProgress('progress-container', 0, '변환 시작...');
+    });
+    
+    socket.on('generation_progress', function(data) {
+        if (data.task_id === currentTaskId) {
+            updateProgress('progress-container', data.progress, data.status);
+            document.querySelector('#progress-container .progress-percent').textContent = 
+                Math.round(data.progress * 100) + '%';
+        }
+    });
+    
+    socket.on('generation_complete', function(data) {
+        if (data.task_id === currentTaskId) {
+            progressContainer.style.display = 'none';
+            
+            if (data.success) {
+                resultImg.src = 'data:image/png;base64,' + data.image_data;
+                resultContainer.style.display = 'block';
+                
+                downloadBtn.onclick = () => {
+                    window.open(`/api/download/${data.output_path}`, '_blank');
+                };
+                
+                showToast('스타일 변환 완료!', 'success');
+            } else {
+                waitingState.style.display = 'block';
+                showToast('변환 실패: ' + data.error, 'error');
+            }
+            
+            // 버튼 상태 복원
+            generateBtn.disabled = false;
+            generateBtn.innerHTML = '<i class="fas fa-magic me-2"></i>스타일 변환 시작';
+            currentTaskId = null;
+        }
+    });
+    
+    socket.on('generation_error', function(data) {
+        progressContainer.style.display = 'none';
+        waitingState.style.display = 'block';
+        
+        showToast('변환 오류: ' + data.error, 'error');
+        
+        generateBtn.disabled = false;
+        generateBtn.innerHTML = '<i class="fas fa-magic me-2"></i>스타일 변환 시작';
+        currentTaskId = null;
+    });
+    
+    // 새로운 변환 버튼
+    newConversionBtn.addEventListener('click', function() {
+        resultContainer.style.display = 'none';
+        waitingState.style.display = 'block';
+        resetUploadArea();
+        styleSelect.value = '';
+        document.getElementById('prompt-input').value = 'beautiful artwork';
+        
+        // 슬라이더 초기화
+        stepsRange.value = 20;
+        stepsValue.textContent = '20';
+        guidanceRange.value = 7.0;
+        guidanceValue.textContent = '7.0';
+        controlnetRange.value = 1.0;
+        controlnetValue.textContent = '1.0';
+    });
+</script>
+{% endblock %}
