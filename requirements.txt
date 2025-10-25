@@ -5,6 +5,9 @@
 # Web Framework
 fastapi>=0.68.0
 uvicorn[standard]>=0.15.0
+flask>=2.0.0
+flask-socketio>=5.0.0
+python-socketio>=5.0.0
 
 # Image Processing
 pillow>=8.3.0
@@ -17,10 +20,15 @@ torchvision>=0.15.0
 transformers>=4.21.0
 diffusers>=0.20.0
 accelerate>=0.20.0
+peft>=0.4.0
+controlnet-aux>=0.0.6
 
 # Data Processing
 datasets>=2.0.0
 pandas>=1.5.0
+
+# Visualization
+matplotlib>=3.5.0
 
 # Utilities
 tqdm>=4.64.0

@@ -13,15 +13,40 @@
                 </h5>
             </div>
             <div class="card-body">
-                <!-- 스타일 이름 입력 -->
+                <!-- 스타일 선택/입력 -->
                 <div class="mb-4">
-                    <label for="style-name" class="form-label">
-                        <i class="fas fa-tag me-1"></i>스타일 이름
+                    <label class="form-label">
+                        <i class="fas fa-tag me-1"></i>스타일 관리
                     </label>
-                    <input type="text" class="form-control" id="style-name" 
-                           placeholder="예: van_gogh, picasso, monet" 
-                           value="my_custom_style">
-                    <small class="text-muted">영문, 숫자, 언더스코어만 사용 가능</small>
+                    
+                    <!-- 스타일 모드 선택 -->
+                    <div class="btn-group w-100 mb-3" role="group">
+                        <input type="radio" class="btn-check" name="style-mode" id="new-style-mode" checked>
+                        <label class="btn btn-outline-primary" for="new-style-mode">
+                            <i class="fas fa-plus me-2"></i>새 스타일 생성
+                        </label>
+                        
+                        <input type="radio" class="btn-check" name="style-mode" id="existing-style-mode">
+                        <label class="btn btn-outline-success" for="existing-style-mode">
+                            <i class="fas fa-layer-group me-2"></i>기존 스타일 추가 학습
+                        </label>
+                    </div>
+                    
+                    <!-- 새 스타일 이름 입력 -->
+                    <div id="new-style-input">
+                        <input type="text" class="form-control" id="style-name" 
+                               placeholder="예: seongryul, van_gogh, picasso" 
+                               value="">
+                        <small class="text-muted">영문, 숫자, 언더스코어만 사용 가능</small>
+                    </div>
+                    
+                    <!-- 기존 스타일 선택 -->
+                    <div id="existing-style-select" style="display: none;">
+                        <select class="form-select" id="existing-style-name">
+                            <option value="">기존 스타일 선택...</option>
+                        </select>
+                        <small class="text-muted">선택한 스타일에 추가 학습을 진행합니다</small>
+                    </div>
                 </div>
                 
                 <!-- 이미지 업로드 영역 -->
@@ -236,6 +261,15 @@
     const trainingWaitingState = document.getElementById('training-waiting-state');
     const newTrainingBtn = document.getElementById('new-training-btn');
     
+    // 스타일 모드 관련 요소들
+    const newStyleMode = document.getElementById('new-style-mode');
+    const existingStyleMode = document.getElementById('existing-style-mode');
+    const newStyleInput = document.getElementById('new-style-input');
+    const existingStyleSelect = document.getElementById('existing-style-select');
+    const existingStyleName = document.getElementById('existing-style-name');
+    
+    let trainedStyles = [];
+    
     // 슬라이더 값 업데이트
     const trainingSteps = document.getElementById('training-steps');
     const stepsDisplay = document.getElementById('steps-display');
@@ -251,9 +285,27 @@
         lrDisplay.textContent = learningRate.value;
     });
     
+    // 스타일 모드 전환 이벤트
+    newStyleMode.addEventListener('change', function() {
+        if (this.checked) {
+            newStyleInput.style.display = 'block';
+            existingStyleSelect.style.display = 'none';
+            styleNameInput.value = '';
+        }
+    });
+    
+    existingStyleMode.addEventListener('change', function() {
+        if (this.checked) {
+            newStyleInput.style.display = 'none';
+            existingStyleSelect.style.display = 'block';
+            loadExistingStyles();
+        }
+    });
+    
     // 페이지 로드시 학습된 스타일 목록 로드
     document.addEventListener('DOMContentLoaded', function() {
         loadTrainedStyles();
+        loadExistingStyles();
     });
     
     // 드래그 앤 드롭 이벤트
@@ -298,9 +350,10 @@
             return;
         }
         
-        const styleName = styleNameInput.value.trim();
+        // 현재 선택된 모드에 따라 스타일 이름 가져오기
+        const styleName = getCurrentStyleName();
         if (!styleName) {
-            showToast('스타일 이름을 입력해주세요.', 'warning');
+            showToast('스타일 이름을 입력하거나 선택해주세요.', 'warning');
             return;
         }
         
@@ -331,10 +384,28 @@
             if (data.success) {
                 uploadedFiles = data.files;
                 displayUploadedImages(imageFiles);
-                showToast(`${data.uploaded_count}장의 이미지가 업로드되었습니다.`, 'success');
+                
+                // 성공/실패 메시지 표시
+                let message = `${data.uploaded_count}장의 이미지가 업로드되었습니다.`;
+                if (data.failed_count > 0) {
+                    message += ` (${data.failed_count}장 실패)`;
+                    console.warn('실패한 파일들:', data.failed_files);
+                    
+                    // 실패한 파일 목록을 상세히 표시
+                    if (data.failed_files && data.failed_files.length > 0) {
+                        const failedList = data.failed_files.slice(0, 3).join(', ');
+                        const moreCount = data.failed_files.length > 3 ? ` 외 ${data.failed_files.length - 3}개` : '';
+                        showToast(`업로드 완료: ${data.uploaded_count}장 성공, ${data.failed_count}장 실패\n실패 파일: ${failedList}${moreCount}`, 'warning');
+                    } else {
+                        showToast(message, 'warning');
+                    }
+                } else {
+                    showToast(message, 'success');
+                }
+                
                 checkCanStartTraining();
             } else {
-                throw new Error(data.error);
+                throw new Error(data.error || '업로드에 실패했습니다.');
             }
         })
         .catch(error => {
@@ -395,18 +466,19 @@
     }
     
     function checkCanStartTraining() {
-        const styleName = styleNameInput.value.trim();
+        const styleName = getCurrentStyleName();
         startTrainingBtn.disabled = !(uploadedFiles.length > 0 && styleName && /^[a-zA-Z0-9_]+$/.test(styleName));
     }
     
     // 스타일 이름 입력 이벤트
     styleNameInput.addEventListener('input', checkCanStartTraining);
+    existingStyleName.addEventListener('change', checkCanStartTraining);
     
     // 학습 시작
     startTrainingBtn.addEventListener('click', startTraining);
     
     function startTraining() {
-        const styleName = styleNameInput.value.trim();
+        const styleName = getCurrentStyleName();
         const steps = parseInt(trainingSteps.value);
         const lr = parseFloat(learningRate.value);
         
@@ -544,6 +616,46 @@
                         스타일 목록을 불러올 수 없습니다.
                     </div>
                 `;
+            });
+    }
+    
+    // 현재 스타일 이름 가져오기
+    function getCurrentStyleName() {
+        if (newStyleMode.checked) {
+            return styleNameInput.value.trim();
+        } else if (existingStyleMode.checked) {
+            return existingStyleName.value;
+        }
+        return '';
+    }
+    
+    // 기존 스타일 목록 로드
+    function loadExistingStyles() {
+        fetch('/api/styles')
+            .then(response => response.json())
+            .then(data => {
+                trainedStyles = data.trained_styles || [];
+                
+                // 기존 스타일 선택 옵션 업데이트
+                existingStyleName.innerHTML = '<option value="">기존 스타일 선택...</option>';
+                trainedStyles.forEach(style => {
+                    const option = document.createElement('option');
+                    option.value = style;
+                    option.textContent = style.replace('_', ' ').toUpperCase();
+                    existingStyleName.appendChild(option);
+                });
+                
+                // 기존 스타일이 없으면 새 스타일 모드로 전환
+                if (trainedStyles.length === 0 && existingStyleMode.checked) {
+                    newStyleMode.checked = true;
+                    newStyleInput.style.display = 'block';
+                    existingStyleSelect.style.display = 'none';
+                    showToast('학습된 스타일이 없습니다. 새 스타일을 생성해주세요.', 'info');
+                }
+            })
+            .catch(error => {
+                console.error('기존 스타일 로드 실패:', error);
+                showToast('기존 스타일 목록을 불러올 수 없습니다.', 'error');
             });
     }
 </script>

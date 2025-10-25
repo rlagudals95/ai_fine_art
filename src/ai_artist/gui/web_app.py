@@ -28,7 +28,10 @@ from ai_artist.utils.logging import setup_logging
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'ai_artist_secret_key'
 app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max file size
+
+# 파일 업로드 제한 설정 (대용량 이미지 업로드 지원)
+app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB 전체 요청 크기
+app.config['MAX_FORM_MEMORY_SIZE'] = 100 * 1024 * 1024  # 100MB 메모리 사용량
 
 socketio = SocketIO(app, cors_allowed_origins="*")
 
@@ -75,16 +78,31 @@ def train_page():
 def get_styles():
     """사용 가능한 스타일 목록 반환"""
     styles = pipeline.list_available_styles()
+    trained_styles = []
     
-    # 학습된 LoRA 모델들도 추가
+    # 학습된 LoRA 모델들 찾기
     lora_dir = Path("models/loras")
     if lora_dir.exists():
+        # .safetensors 파일 형태의 모델들
         for lora_file in lora_dir.glob("*.safetensors"):
             style_name = lora_file.stem
             if style_name not in styles:
                 styles.append(style_name)
+                trained_styles.append(style_name)
+        
+        # 디렉토리 형태의 모델들 (_lora 접미사 제거)
+        for lora_dir_path in lora_dir.iterdir():
+            if lora_dir_path.is_dir() and lora_dir_path.name.endswith('_lora'):
+                style_name = lora_dir_path.name.replace('_lora', '')
+                if style_name not in styles:
+                    styles.append(style_name)
+                    trained_styles.append(style_name)
     
-    return jsonify({"styles": styles, "demo_mode": pipeline.demo_mode})
+    return jsonify({
+        "styles": styles, 
+        "trained_styles": trained_styles,
+        "demo_mode": pipeline.demo_mode
+    })
 
 @app.route('/api/upload_image', methods=['POST'])
 def upload_image():
@@ -118,34 +136,89 @@ def upload_image():
 @app.route('/api/upload_training_images', methods=['POST'])
 def upload_training_images():
     """학습용 이미지들 업로드"""
-    if 'images' not in request.files:
-        return jsonify({"error": "이미지가 없습니다"}), 400
+    try:
+        if 'images' not in request.files:
+            return jsonify({"error": "이미지가 없습니다"}), 400
+        
+        files = request.files.getlist('images')
+        style_name = request.form.get('style_name', 'custom_style')
+        
+        if not files:
+            return jsonify({"error": "파일이 선택되지 않았습니다"}), 400
+        
+        print(f"📁 업로드 시작: {len(files)}개 파일, 스타일: {style_name}")
+        
+        # 스타일 디렉토리 생성
+        style_dir = Path(f"data/styles/{style_name}")
+        style_dir.mkdir(parents=True, exist_ok=True)
+        
+        uploaded_files = []
+        failed_files = []
+        
+        for i, file in enumerate(files):
+            if file.filename != '':
+                try:
+                    # 파일 크기 체크 (개별 파일 10MB 제한)
+                    file.seek(0, 2)  # 파일 끝으로 이동
+                    file_size = file.tell()
+                    file.seek(0)  # 파일 시작으로 되돌리기
+                    
+                    if file_size > 10 * 1024 * 1024:  # 10MB
+                        failed_files.append(f"{file.filename} (크기 초과: {file_size//1024//1024}MB)")
+                        continue
+                    
+                    # 이미지 형식 검증
+                    if not file.content_type or not file.content_type.startswith('image/'):
+                        failed_files.append(f"{file.filename} (이미지가 아님)")
+                        continue
+                    
+                    filename = secure_filename(file.filename)
+                    if not filename:
+                        filename = f"image_{i:03d}.jpg"
+                    
+                    unique_filename = f"{len(uploaded_files):03d}_{filename}"
+                    filepath = style_dir / unique_filename
+                    
+                    # 파일 저장
+                    file.save(str(filepath))
+                    
+                    # 이미지 검증 (PIL로 열어보기)
+                    try:
+                        with Image.open(filepath) as img:
+                            img.verify()  # 이미지 유효성 검증
+                        uploaded_files.append(str(filepath))
+                        print(f"✅ 업로드 완료: {unique_filename} ({file_size//1024}KB)")
+                    except Exception as img_error:
+                        filepath.unlink()  # 잘못된 파일 삭제
+                        failed_files.append(f"{file.filename} (손상된 이미지)")
+                        print(f"❌ 이미지 검증 실패: {file.filename} - {img_error}")
+                        
+                except Exception as file_error:
+                    failed_files.append(f"{file.filename} (저장 실패)")
+                    print(f"❌ 파일 저장 실패: {file.filename} - {file_error}")
+        
+        print(f"📊 업로드 결과: 성공 {len(uploaded_files)}개, 실패 {len(failed_files)}개")
+        
+        if len(uploaded_files) == 0:
+            return jsonify({
+                "error": "업로드된 파일이 없습니다",
+                "failed_files": failed_files
+            }), 400
+        
+        return jsonify({
+            "success": True,
+            "uploaded_count": len(uploaded_files),
+            "failed_count": len(failed_files),
+            "style_name": style_name,
+            "files": uploaded_files,
+            "failed_files": failed_files
+        })
     
-    files = request.files.getlist('images')
-    style_name = request.form.get('style_name', 'custom_style')
-    
-    if not files:
-        return jsonify({"error": "파일이 선택되지 않았습니다"}), 400
-    
-    # 스타일 디렉토리 생성
-    style_dir = Path(f"data/styles/{style_name}")
-    style_dir.mkdir(parents=True, exist_ok=True)
-    
-    uploaded_files = []
-    for file in files:
-        if file.filename != '':
-            filename = secure_filename(file.filename)
-            unique_filename = f"{len(uploaded_files):03d}_{filename}"
-            filepath = style_dir / unique_filename
-            file.save(str(filepath))
-            uploaded_files.append(str(filepath))
-    
-    return jsonify({
-        "success": True,
-        "uploaded_count": len(uploaded_files),
-        "style_name": style_name,
-        "files": uploaded_files
-    })
+    except Exception as e:
+        print(f"❌ 업로드 처리 중 오류: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": f"업로드 처리 실패: {str(e)}"}), 500
 
 @socketio.on('start_training')
 def handle_training(data):
